@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { refreshCache } from '../client/firewalla.js';
+import { refreshCache, getAlarmService, getFwGroup, initFirewalla } from '../client/firewalla.js';
 import { getAlarmList, getInitData } from '../client/cache.js';
 import { getActiveAlarms } from '../utils/alarms.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { mutationGuard } from '../middleware/actions.js';
 
 const router = Router();
 
@@ -63,6 +64,56 @@ router.get('/v2/trends/alarms', asyncHandler(async (req, res) => {
   }));
 
   res.json(results);
+}));
+
+// POST /v2/alarms/:id/ignore: Ignores/archives a single alarm
+router.post('/v2/alarms/:id/ignore', mutationGuard, asyncHandler(async (req, res) => {
+  const alarmId = String(req.params.id || '').trim();
+  if (!alarmId || !/^[a-zA-Z0-9_-]{1,64}$/.test(alarmId)) {
+    return res.status(400).json({ error: 'Valid alarm ID is required (alphanumeric/hyphen up to 64 chars)' });
+  }
+
+  if (!getFwGroup()) {
+    const ok = await initFirewalla();
+    if (!ok) {
+      return res.status(503).json({ error: 'Firewalla box not connected or offline' });
+    }
+  }
+
+  const alarmService = getAlarmService();
+  if (!alarmService) {
+    return res.status(503).json({ error: 'Alarm service unavailable' });
+  }
+
+  await alarmService.ignoreById(alarmId);
+
+  res.json({
+    success: true,
+    message: `Alarm ${alarmId} ignored/archived successfully.`,
+    aid: alarmId,
+  });
+}));
+
+// POST /v2/alarms/ignore-all: Ignores/archives all active alarms
+router.post('/v2/alarms/ignore-all', mutationGuard, asyncHandler(async (req, res) => {
+  if (!getFwGroup()) {
+    const ok = await initFirewalla();
+    if (!ok) {
+      return res.status(503).json({ error: 'Firewalla box not connected or offline' });
+    }
+  }
+
+  const alarmService = getAlarmService();
+  if (!alarmService) {
+    return res.status(503).json({ error: 'Alarm service unavailable' });
+  }
+
+  await alarmService.ignoreAll();
+
+  res.json({
+    success: true,
+    message: 'All active alarms ignored/archived successfully.',
+  });
 }));
 
 export default router;

@@ -101,8 +101,9 @@ async function run() {
     {
       type: 'input',
       name: 'email',
-      message: 'Email associated with your Firewalla account:',
-      validate: (email) => (!validator.isEmail(email) ? 'Please enter a valid email address' : true),
+      message: 'Client pairing identifier / email (press Enter for default):',
+      default: process.env.PAIR_LABEL || 'bridge@home.local',
+      validate: (input) => (input && input.trim().length > 0 ? true : 'Please enter an identifier or email'),
     },
     {
       type: 'input',

@@ -16,6 +16,8 @@ services:
       # - CORS_ORIGIN=*
       # Optional: Secure with API token (Header "Authorization: Token <token>")
       # - API_TOKEN=your_token_here
+      # Optional: Enable write action controls (Speedtest runs, Wake-on-LAN, rule pause/resume)
+      # - ENABLE_MUTATIONS=true
       # Optional: Merge bonded/multi-NIC servers (Name:IP:MAC1,MAC2 or Name|IP|MAC1,MAC2)
       # - MERGE_DEVICES=Server:192.168.1.100:aa:bb:cc:dd:ee:01,aa:bb:cc:dd:ee:02
     volumes:

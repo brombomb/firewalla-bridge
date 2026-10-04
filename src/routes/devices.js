@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { refreshCache } from '../client/firewalla.js';
+import { refreshCache, getHostService, getFwGroup, initFirewalla } from '../client/firewalla.js';
 import { getHostList } from '../client/cache.js';
 import { getMergeRule } from '../utils/merge.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { mutationGuard } from '../middleware/actions.js';
 
 const router = Router();
 
@@ -44,6 +45,62 @@ router.get('/v2/devices', asyncHandler(async (req, res) => {
   }
 
   res.json(Array.from(devMap.values()));
+}));
+
+// POST /v2/devices/:id/wake: Sends a Wake-on-LAN magic packet to the target host
+router.post('/v2/devices/:id/wake', mutationGuard, asyncHandler(async (req, res) => {
+  const targetId = req.params.id;
+  if (!targetId) {
+    return res.status(400).json({ error: 'Device identifier or MAC address is required' });
+  }
+
+  const macRegex = /^([0-9a-fA-F]{2}[:-]){5}([0-9a-fA-F]{2})$/;
+  let resolvedMac = null;
+
+  if (macRegex.test(targetId)) {
+    resolvedMac = targetId.replace(/-/g, ':').toLowerCase();
+  } else {
+    // Attempt lookup in host list by IP, ID, or name
+    await refreshCache();
+    const hosts = getHostList();
+    const lowerTarget = targetId.toLowerCase();
+    const match = hosts.find((h) =>
+      (h.ip && h.ip.toLowerCase() === lowerTarget) ||
+      (h.mac && h.mac.toLowerCase() === lowerTarget) ||
+      (h.devId && h.devId.toLowerCase() === lowerTarget) ||
+      (h.name && h.name.toLowerCase() === lowerTarget)
+    );
+
+    if (match && match.mac && macRegex.test(match.mac)) {
+      resolvedMac = match.mac.replace(/-/g, ':').toLowerCase();
+    }
+  }
+
+  if (!resolvedMac) {
+    return res.status(400).json({
+      error: `Could not resolve a valid MAC address for target '${targetId}'. Please specify a valid MAC directly (e.g. aa:bb:cc:dd:ee:ff).`,
+    });
+  }
+
+  if (!getFwGroup()) {
+    const ok = await initFirewalla();
+    if (!ok) {
+      return res.status(503).json({ error: 'Firewalla box not connected or offline' });
+    }
+  }
+
+  const hostService = getHostService();
+  if (!hostService) {
+    return res.status(503).json({ error: 'Host service unavailable' });
+  }
+
+  await hostService.wakeHost(resolvedMac);
+
+  res.json({
+    success: true,
+    message: `Wake-on-LAN magic packet sent to ${resolvedMac}`,
+    mac: resolvedMac,
+  });
 }));
 
 export default router;

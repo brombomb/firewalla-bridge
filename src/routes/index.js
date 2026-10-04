@@ -3,8 +3,9 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { refreshCache, getFwGroup, getBoxDisplayName, FIREWALLA_IP } from '../client/firewalla.js';
-import { cache, getHostList, getAlarmList, getInitData } from '../client/cache.js';
+import { cache, getHostList, getAlarmList, getInitData, getNetworkStats } from '../client/cache.js';
 import { getActiveAlarms } from '../utils/alarms.js';
+import { parseQualityMetrics } from '../utils/quality.js';
 import { isAuthenticated } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
@@ -13,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML_PATH = path.resolve(__dirname, '../../public/index.html');
 const PKG_PATH = path.resolve(__dirname, '../../package.json');
 
-let bridgeVersion = '1.1.0';
+let bridgeVersion = '1.2.0';
 try {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
   if (pkg.version) bridgeVersion = pkg.version;
@@ -50,6 +51,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const activeAlarms = getActiveAlarms(rawAlarms, rules, appConfs, false).length;
   const securityAlarms = getActiveAlarms(rawAlarms, rules, appConfs, true).length;
   const ignoredCount = Math.max(0, rawAlarms.length - activeAlarms);
+  const quality = parseQualityMetrics(getNetworkStats());
 
   res.json({
     name: 'Firewalla Local Bridge',
@@ -61,6 +63,13 @@ router.get('/', asyncHandler(async (req, res) => {
     activeAlarms,
     securityAlarms,
     ignoredAlarms: ignoredCount,
+    internetQuality: quality.available
+      ? {
+          status: quality.summary.status,
+          pingLatencyMs: quality.summary.pingLatencyMs,
+          packetLossPercent: quality.summary.packetLossPercent,
+        }
+      : null,
   });
 }));
 
@@ -89,6 +98,7 @@ router.get('/health', asyncHandler(async (req, res) => {
 
   const activeAlarms = getActiveAlarms(rawAlarms, rules, appConfs, false).length;
   const securityAlarms = getActiveAlarms(rawAlarms, rules, appConfs, true).length;
+  const quality = parseQualityMetrics(getNetworkStats());
 
   res.json({
     status: isConnected ? 'connected' : 'unpaired',
@@ -99,6 +109,8 @@ router.get('/health', asyncHandler(async (req, res) => {
     cachedAlarms: activeAlarms,
     securityAlarms,
     ignoredAlarms: Math.max(0, rawAlarms.length - activeAlarms),
+    qualityStatus: quality.available ? quality.summary.status : undefined,
+    pingLatencyMs: quality.available ? quality.summary.pingLatencyMs : undefined,
   });
 }));
 

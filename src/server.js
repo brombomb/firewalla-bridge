@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { initFirewalla, FIREWALLA_IP } from './client/firewalla.js';
 import { authMiddleware } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { areMutationsEnabled } from './middleware/actions.js';
 
 // Route modules
 import indexRoutes from './routes/index.js';
@@ -14,11 +15,16 @@ import devicesRoutes from './routes/devices.js';
 import rulesRoutes from './routes/rules.js';
 import speedtestRoutes from './routes/speedtest.js';
 import bandwidthRoutes from './routes/bandwidth.js';
+import qualityRoutes from './routes/quality.js';
+import eventsRoutes from './routes/events.js';
 
 const app = express();
 const PORT = process.env.PORT || 7153;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// JSON body parser for POST action requests
+app.use(express.json());
 
 // CORS middleware (applies to all endpoints including static assets)
 app.use((req, res, next) => {
@@ -46,6 +52,8 @@ app.use('/', devicesRoutes);
 app.use('/', rulesRoutes);
 app.use('/', speedtestRoutes);
 app.use('/', bandwidthRoutes);
+app.use('/', qualityRoutes);
+app.use('/', eventsRoutes);
 
 // Global error handling
 app.use(errorHandler);
@@ -60,6 +68,15 @@ const server = app.listen(PORT, '0.0.0.0', async () => {
     console.log(`  🔒 Authentication: ENABLED (API_TOKEN set)`);
   } else {
     console.log(`  🔓 Authentication: DISABLED (LAN open mode)`);
+  }
+  if (areMutationsEnabled()) {
+    if (process.env.API_TOKEN) {
+      console.log(`  ⚡ Action Controls: ENABLED (protected by API_TOKEN)`);
+    } else {
+      console.warn(`  ⚠️  Action Controls: ENABLED without API_TOKEN (open LAN write access)`);
+    }
+  } else {
+    console.log(`  🛡️  Action Controls: DISABLED (100% read-only mode)`);
   }
   console.log(`==============================================`);
   await initFirewalla();

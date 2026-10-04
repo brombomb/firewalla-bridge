@@ -165,7 +165,7 @@
 </head>
 <body>
   <div class="card">
-    <h1>🔥 Firewalla Local Bridge <span id="bridgeVersion" class="version-tag">v1.1.0</span></h1>
+    <h1>🔥 Firewalla Local Bridge <span id="bridgeVersion" class="version-tag">v1.2.0</span></h1>
     <div id="statusBadge" class="status-badge unpaired">
       <span class="pulse"></span> <span id="statusText">CONNECTING...</span>
     </div>
@@ -187,6 +187,10 @@
         <div class="stat-label">Total Alarms</div>
         <div id="activeAlarms" class="stat-val">-</div>
       </div>
+      <div class="stat-item">
+        <div class="stat-label">Ping Latency</div>
+        <div id="pingLatency" class="stat-val" style="color: #00E5FF">-</div>
+      </div>
     </div>
 
     <div style="margin: 1.5rem 0; padding: 1rem; background: #1F242C; border: 1px solid var(--border); border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.8rem;">
@@ -204,12 +208,14 @@
     <ul class="endpoints">
       <li><a href="/health">/health</a> <span class="desc">Health check</span></li>
       <li><a href="/v2/boxes">/v2/boxes</a> <span class="desc">Box details, WAN IP & uptime</span></li>
+      <li><a href="/v2/quality">/v2/quality</a> <span class="desc">Ping latency, packet loss & WAN health</span></li>
+      <li><a href="/v2/events">/v2/events</a> <span class="desc">Network events timeline & outages</span></li>
       <li><a href="/v2/alarms">/v2/alarms</a> <span class="desc">Active security alerts</span></li>
       <li><a href="/v2/trends/flows">/v2/trends/flows</a> <span class="desc">24h threat sparkline data</span></li>
       <li><a href="/v2/flows?groupBy=device">/v2/flows?groupBy=device</a> <span class="desc">Top bandwidth devices</span></li>
       <li><a href="/v2/bandwidth">/v2/bandwidth</a> <span class="desc">Live throughput & monthly usage</span></li>
       <li><a href="/v2/bandwidth/history">/v2/bandwidth/history</a> <span class="desc">60m historical throughput buckets</span></li>
-      <li><a href="/v2/devices">/v2/devices</a> <span class="desc">All LAN devices</span></li>
+      <li><a href="/v2/devices">/v2/devices</a> <span class="desc">All LAN devices & traffic</span></li>
       <li><a href="/v2/rules">/v2/rules</a> <span class="desc">Firewall policy rules</span></li>
       <li><a href="/v2/speedtest">/v2/speedtest</a> <span class="desc">WAN speed test metrics</span></li>
       <li><a href="/openapi.json">/openapi.json</a> <span class="desc">OpenAPI 3.0 / Swagger spec</span></li>
@@ -259,6 +265,11 @@
         document.getElementById('cachedDevices').textContent = data.cachedDevices ?? 0;
         document.getElementById('threatAlarms').textContent = data.securityAlarms ?? 0;
         document.getElementById('activeAlarms').textContent = data.cachedAlarms ?? 0;
+        if (typeof data.pingLatencyMs === 'number') {
+          document.getElementById('pingLatency').textContent = `${data.pingLatencyMs} ms`;
+        } else {
+          document.getElementById('pingLatency').textContent = '-';
+        }
       } catch (err) {
         document.getElementById('statusBadge').className = 'status-badge unpaired';
         document.getElementById('statusText').textContent = 'UNREACHABLE';

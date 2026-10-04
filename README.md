@@ -6,11 +6,14 @@ No paid Firewalla MSP subscription required — works with standalone Firewalla 
 
 ## Features
 
-- **100% Local & Read-Only:** Connects directly to your Firewalla box over your LAN. Strictly read-only telemetry monitoring; never modifies firewall rules, routes, or box settings.
-- **MSP REST API compatibility:** Emulates standard Firewalla MSP endpoints (`/v2/boxes`, `/v2/alarms`, `/v2/flows`, `/v2/devices`, `/v2/rules`, `/v2/speedtest`).
-- **Smart alarm filtering:** Automatically filters out muted app notifications and whitelisted rules so you only see active, relevant alerts.
-- **Bonded NIC / multi-MAC merging:** Consolidates multi-NIC servers (e.g. LACP or `balance-alb` bonds) into a single virtual device.
-- **Optional token authentication:** Protect endpoints with standard `Authorization: Token <token>` headers.
+- **100% Local & Privacy-First:** Connects directly to your Firewalla box over your LAN (TCP port 8833). No cloud middleman, no telemetry leaks, and no paid Firewalla MSP subscription required.
+- **MSP REST API Compatibility:** Emulates standard Firewalla MSP endpoints (`/v2/boxes`, `/v2/alarms`, `/v2/flows`, `/v2/devices`, `/v2/rules`, `/v2/speedtest`, `/v2/bandwidth`).
+- **Internet Quality & Latency Monitoring:** Continuous WAN health diagnostics, ping latency tracking, and packet loss metrics (`/v2/quality`).
+- **Network Events Timeline:** Timeline of WAN disconnects, ISP failover events, and network incidents (`/v2/events`).
+- **Homelab Action Controls (Optional):** Trigger on-demand speed tests (`POST /v2/speedtest/run`), wake sleeping servers via Wake-on-LAN (`POST /v2/devices/:id/wake`), pause/resume rules (`POST /v2/rules/:id/pause`), or triage alarms.
+- **Smart Alarm Filtering:** Automatically filters out muted app notifications and whitelisted rules so you only see active, relevant alerts.
+- **Bonded NIC / Multi-MAC Merging:** Consolidates multi-NIC servers (e.g. LACP or `balance-alb` bonds) into a single virtual device.
+- **Optional Token Authentication:** Protect endpoints with standard `Authorization: Token <token>` headers.
 
 ## Quick Start
 
@@ -84,6 +87,7 @@ Configure options in `docker-compose.yml` or a `.env` file (see [`.env.example`]
 | `KEY_DIR` | `/app/keys` | Path to directory containing pairing keys |
 | `BOX_NAME` | *(auto-detected)* | Custom display name for your box |
 | `API_TOKEN` | *(disabled)* | Require `Authorization: Token <token>` header |
+| `ENABLE_MUTATIONS` | `false` | Enable write action controls (Speedtest runs, Wake-on-LAN, rule pause/resume) |
 | `CORS_ORIGIN` | `*` | Allowed CORS origins |
 | `MERGE_DEVICES` | *(empty)* | Rules to aggregate multi-NIC / bonded servers (`Name\|IP\|MAC1,MAC2`) |
 

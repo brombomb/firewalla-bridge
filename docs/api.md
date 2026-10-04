@@ -37,19 +37,27 @@ curl -H "Authorization: Bearer your_secret_token" http://localhost:7153/v2/boxes
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| [`/health`](#get-health) | `GET` | Bridge connection status, device count, and active alarm count |
+| [`/health`](#get-health) | `GET` | Bridge connection status, device count, active alarm count, and quality health |
 | [`/v2/boxes`](#get-v2boxes) | `GET` | Box model, name, mode, WAN IP, firmware version, uptime, client & rule counts |
 | [`/v2/devices`](#get-v2devices) | `GET` | All LAN devices with download/upload bandwidth stats and online state |
+| [`/v2/devices/:id/wake`](#post-v2devicesidwake) | `POST` | Sends a Wake-on-LAN magic packet to the target MAC or device IP |
 | [`/v2/rules`](#get-v2rules) | `GET` | Firewall policy rules with action, target, category, and status |
+| [`/v2/rules/:id/pause`](#post-v2rulesidpause) | `POST` | Temporarily or indefinitely pauses a firewall policy rule |
+| [`/v2/rules/:id/resume`](#post-v2rulesidresume) | `POST` | Resumes an active firewall policy rule |
 | [`/v2/trends/rules`](#get-v2trendsrules) | `GET` | Hourly rule activation count over the last 24 hours |
 | [`/v2/alarms`](#get-v2alarms) | `GET` | Active security alerts (auto-filters muted/whitelisted rules) |
+| [`/v2/alarms/:id/ignore`](#post-v2alarmsidignore) | `POST` | Ignores/archives a single security alert |
+| [`/v2/alarms/ignore-all`](#post-v2alarmsignore-all) | `POST` | Ignores/archives all active security alerts |
 | [`/v2/trends/alarms`](#get-v2trendsalarms) | `GET` | 7-day daily alarm frequency trend |
 | [`/v2/flows`](#get-v2flows) | `GET` | Top bandwidth consumers sorted descending (supports 1h and 24h windows) |
 | [`/v2/trends/flows`](#get-v2trendsflows) | `GET` | Hourly alarm/flow activity over the last 24 hours |
 | [`/v2/speedtest`](#get-v2speedtest) | `GET` | Latest WAN speed test results (download, upload, latency, jitter, loss) |
+| [`/v2/speedtest/run`](#post-v2speedtestrun) | `POST` | Initiates an immediate on-demand speed test on the Firewalla box |
 | [`/v2/bandwidth`](#get-v2bandwidth) | `GET` | Real-time network throughput rate, 60m totals, and monthly data usage |
 | [`/v2/bandwidth/history`](#get-v2bandwidthhistory) | `GET` | 60-minute historical throughput buckets (1-minute resolution) |
 | [`/v2/trends/bandwidth`](#get-v2trendsbandwidth) | `GET` | Alias for bandwidth history matching MSP `/v2/trends/*` naming |
+| [`/v2/quality`](#get-v2quality) | `GET` | WAN ping latency, packet loss percentage, connection health, and history |
+| [`/v2/events`](#get-v2events) | `GET` | Network events timeline (WAN disconnects, ISP failover, and outages) |
 
 ## Endpoint Details
 
@@ -390,8 +398,191 @@ Returns 60 historical 1-minute throughput buckets directly from Firewalla's inte
 ]
 ```
 
+---
+
+### `GET /v2/quality`
+
+Returns continuous WAN connection health, ping latency metrics (mean, min, max, median in ms), packet loss percentages, and per-WAN breakdowns.
+
+#### Alternate Path:
+* `GET /v2/network/quality`
+
+#### Query Parameters:
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `history` | boolean | `false` | When `true`, includes recent sample timeseries in the response |
+| `limit` | integer | `50` | Maximum number of historical samples to return (1–200) |
+
+#### Sample Response:
+```json
+{
+  "available": true,
+  "summary": {
+    "status": "healthy",
+    "pingLatencyMs": 14.2,
+    "pingLatencyMinMs": 10.8,
+    "pingLatencyMaxMs": 28.5,
+    "pingLatencyMedianMs": 13.9,
+    "packetLossPercent": 0,
+    "target": "1.1.1.1",
+    "wanUuid": "wan_0",
+    "lastUpdated": 1727820000
+  },
+  "wans": [
+    {
+      "wanUuid": "wan_0",
+      "target": "1.1.1.1",
+      "status": "healthy",
+      "pingLatencyMs": 14.2,
+      "pingLatencyMinMs": 10.8,
+      "pingLatencyMaxMs": 28.5,
+      "pingLatencyMedianMs": 13.9,
+      "packetLossPercent": 0,
+      "lastUpdated": 1727820000
+    }
+  ]
+}
+```
+
+---
+
+### `GET /v2/events`
+
+Returns the timeline of network incidents, WAN disconnects, ISP failover events, and DHCP events directly from the Firewalla box.
+
+#### Alternate Path:
+* `GET /v2/network/events`
+
+#### Query Parameters:
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `limit` | integer | `20` | Maximum events to return (1–100) |
+| `offset` | integer | `0` | Offset for pagination |
+
+#### Sample Response:
+```json
+{
+  "available": true,
+  "count": 2,
+  "events": [
+    {
+      "id": "evt_1",
+      "timestamp": 1727815200,
+      "type": "wan:connected",
+      "title": "WAN Connected",
+      "message": "Primary WAN connection restored on port 4",
+      "severity": "info"
+    }
+  ]
+}
+```
+
+---
+
+### `POST /v2/speedtest/run`
+
+Triggers an immediate on-demand speed test directly on the Firewalla box.
+
+#### Request Body (JSON, Optional):
+```json
+{
+  "wanUUID": "wan_0",
+  "serverId": "",
+  "noUpload": false,
+  "noDownload": false
+}
+```
+
+#### Sample Response:
+```json
+{
+  "success": true,
+  "message": "Internet speed test initiated on Firewalla box.",
+  "wanUUID": "wan_0"
+}
+```
+
+---
+
+### `POST /v2/devices/:id/wake`
+
+Sends a Wake-on-LAN (WOL) magic packet from the Firewalla box over the LAN to wake up the specified device. You can provide a MAC address (`aa:bb:cc:dd:ee:ff`) or a known device IP/hostname.
+
+#### Sample Request:
+```bash
+curl -X POST http://localhost:7153/v2/devices/aa:bb:cc:dd:ee:01/wake
+```
+
+#### Sample Response:
+```json
+{
+  "success": true,
+  "message": "Wake-on-LAN magic packet sent to aa:bb:cc:dd:ee:01",
+  "mac": "aa:bb:cc:dd:ee:01"
+}
+```
+
+---
+
+### `POST /v2/alarms/:id/ignore` and `POST /v2/alarms/ignore-all`
+
+Acknowledge and archive security alerts locally on the Firewalla box.
+
+* `POST /v2/alarms/:id/ignore`: Ignores a single alarm by ID.
+* `POST /v2/alarms/ignore-all`: Ignores all currently active alarms.
+
+#### Sample Response:
+```json
+{
+  "success": true,
+  "message": "Alarm 42 ignored/archived successfully.",
+  "aid": "42"
+}
+```
+
+---
+
+### `POST /v2/rules/:id/pause` and `POST /v2/rules/:id/resume`
+
+Temporarily pause or resume an existing firewall policy rule (e.g. grant temporary gaming or streaming access).
+
+#### Pause Request:
+```bash
+curl -X POST http://localhost:7153/v2/rules/15/pause \
+  -H "Content-Type: application/json" \
+  -d '{"durationMinutes": 30}'
+```
+
+#### Pause Response:
+```json
+{
+  "success": true,
+  "id": "15",
+  "status": "paused",
+  "durationMinutes": 30,
+  "pausedUntil": "2026-10-02T04:30:00.000Z",
+  "message": "Rule 15 paused successfully for 30 minute(s)."
+}
+```
+
+#### Resume Request:
+```bash
+curl -X POST http://localhost:7153/v2/rules/15/resume
+```
+
+#### Resume Response:
+```json
+{
+  "success": true,
+  "id": "15",
+  "status": "active",
+  "message": "Rule 15 resumed successfully."
+}
+```
+
 ## Related Documentation
 
 - [Home Assistant Integration Guide](home-assistant.md)
 - [Main README](../README.md)
+
 

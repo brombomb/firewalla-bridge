@@ -126,6 +126,27 @@ rest:
         unique_id: firewalla_top_talker_3
         value_template: "{{ value_json.results[2].device.name if value_json.results | length > 2 else 'None' }}"
         icon: mdi:chart-bar
+
+  # 5. Internet Quality & Latency (Continuous Ping & Packet Loss)
+  - resource: http://192.168.1.100:7153/v2/quality
+    scan_interval: 60
+    sensor:
+      - name: "Firewalla Quality Status"
+        unique_id: firewalla_quality_status
+        value_template: "{{ value_json.summary.status if value_json.available else 'unknown' }}"
+        icon: mdi:check-network
+      - name: "Firewalla Continuous Ping Latency"
+        unique_id: firewalla_continuous_ping_latency
+        value_template: "{{ value_json.summary.pingLatencyMs if value_json.available else 0 }}"
+        unit_of_measurement: "ms"
+        state_class: measurement
+        icon: mdi:timer-sync-outline
+      - name: "Firewalla Packet Loss"
+        unique_id: firewalla_packet_loss
+        value_template: "{{ value_json.summary.packetLossPercent if value_json.available else 0 }}"
+        unit_of_measurement: "%"
+        state_class: measurement
+        icon: mdi:network-strength-4-alert
 ```
 
 ## Authentication (Optional)
@@ -234,7 +255,45 @@ entities:
   - entity: sensor.firewalla_top_talker_3
 ```
 
+## Action Controls via `rest_command` (Optional)
+
+You can trigger Firewalla actions directly from Home Assistant automations, scripts, and dashboard button cards by adding `rest_command` entries to your `configuration.yaml`:
+
+```yaml
+rest_command:
+  # 1. Trigger an on-demand speed test
+  firewalla_run_speedtest:
+    url: "http://192.168.1.100:7153/v2/speedtest/run"
+    method: POST
+
+  # 2. Wake a sleeping LAN server or PC via Wake-on-LAN
+  firewalla_wake_device:
+    url: "http://192.168.1.100:7153/v2/devices/{{ mac }}/wake"
+    method: POST
+
+  # 3. Temporarily pause a firewall policy rule (e.g. 30m gaming or streaming)
+  firewalla_pause_rule:
+    url: "http://192.168.1.100:7153/v2/rules/{{ rule_id }}/pause"
+    method: POST
+    headers:
+      Content-Type: application/json
+    payload: '{"durationMinutes": {{ duration | default(30) }}}'
+
+  # 4. Resume an existing paused rule
+  firewalla_resume_rule:
+    url: "http://192.168.1.100:7153/v2/rules/{{ rule_id }}/resume"
+    method: POST
+
+  # 5. Archive / silence all active alarms
+  firewalla_ignore_all_alarms:
+    url: "http://192.168.1.100:7153/v2/alarms/ignore-all"
+    method: POST
+```
+
+*(Note: If `API_TOKEN` is enabled on your bridge, add `headers: { Authorization: "Token your_token" }` to each command).*
+
 ## Related Documentation
 
 - [API Reference](api.md)
 - [Main README](../README.md)
+

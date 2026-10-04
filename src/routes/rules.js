@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import { refreshCache } from '../client/firewalla.js';
+import { refreshCache, sendCommandToBox, getFwGroup, initFirewalla } from '../client/firewalla.js';
 import { getInitData } from '../client/cache.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { mutationGuard } from '../middleware/actions.js';
 
 const router = Router();
 
@@ -84,6 +85,79 @@ router.get('/v2/trends/rules', asyncHandler(async (req, res) => {
   }));
 
   res.json(results);
+}));
+
+// POST /v2/rules/:id/pause: Pauses a rule (optionally for a specific duration in minutes)
+router.post('/v2/rules/:id/pause', mutationGuard, asyncHandler(async (req, res) => {
+  const ruleId = String(req.params.id || '').trim();
+  if (!ruleId || !/^[a-zA-Z0-9_-]{1,64}$/.test(ruleId)) {
+    return res.status(400).json({ error: 'Valid rule ID is required (alphanumeric/hyphen up to 64 chars)' });
+  }
+
+  if (!getFwGroup()) {
+    const ok = await initFirewalla();
+    if (!ok) {
+      return res.status(503).json({ error: 'Firewalla box not connected or offline' });
+    }
+  }
+
+  const rawDuration = parseInt(req.body && req.body.durationMinutes, 10);
+  let safeDuration = null;
+  let idleTs = '';
+
+  if (Number.isInteger(rawDuration) && rawDuration > 0) {
+    safeDuration = Math.min(Math.max(rawDuration, 1), 525600); // 1 minute to 1 year
+    idleTs = Math.floor(Date.now() / 1000) + (safeDuration * 60);
+  }
+
+  const value = {
+    id: ruleId,
+    disabled: 1, // 1 = disabled (paused)
+    updatedTime: Math.floor(Date.now() / 1000),
+    idleTs: idleTs || '',
+  };
+
+  await sendCommandToBox('policy:update', value);
+
+  res.json({
+    success: true,
+    id: ruleId,
+    status: 'paused',
+    durationMinutes: safeDuration,
+    pausedUntil: idleTs ? new Date(idleTs * 1000).toISOString() : null,
+    message: `Rule ${ruleId} paused successfully${safeDuration ? ` for ${safeDuration} minute(s)` : ''}.`,
+  });
+}));
+
+// POST /v2/rules/:id/resume: Resumes an active rule
+router.post('/v2/rules/:id/resume', mutationGuard, asyncHandler(async (req, res) => {
+  const ruleId = String(req.params.id || '').trim();
+  if (!ruleId || !/^[a-zA-Z0-9_-]{1,64}$/.test(ruleId)) {
+    return res.status(400).json({ error: 'Valid rule ID is required (alphanumeric/hyphen up to 64 chars)' });
+  }
+
+  if (!getFwGroup()) {
+    const ok = await initFirewalla();
+    if (!ok) {
+      return res.status(503).json({ error: 'Firewalla box not connected or offline' });
+    }
+  }
+
+  const value = {
+    id: ruleId,
+    disabled: 0, // 0 = enabled (active)
+    updatedTime: Math.floor(Date.now() / 1000),
+    idleTs: '',
+  };
+
+  await sendCommandToBox('policy:update', value);
+
+  res.json({
+    success: true,
+    id: ruleId,
+    status: 'active',
+    message: `Rule ${ruleId} resumed successfully.`,
+  });
 }));
 
 export default router;

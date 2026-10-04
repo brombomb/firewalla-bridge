@@ -3,7 +3,7 @@
   "info": {
     "title": "Firewalla Local Bridge API",
     "description": "Local REST gateway for Firewalla hardware connecting directly to local ETP (port 8833). Emulates standard Firewalla MSP REST endpoints for Postman, Home Assistant, Tronbyt, Tidbyt, and custom homelab dashboards.",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "contact": {
       "name": "Firewalla Local Bridge",
       "url": "https://github.com/brombomb/firewalla-bridge"
@@ -51,6 +51,14 @@
     {
       "name": "Bandwidth & Throughput",
       "description": "Live network throughput rates, 60-minute historical telemetry, and monthly data usage"
+    },
+    {
+      "name": "Internet Quality",
+      "description": "WAN ping latency, packet loss, and connection health diagnostics"
+    },
+    {
+      "name": "Events",
+      "description": "Network events timeline, WAN disconnects, and outage history"
     }
   ],
   "paths": {
@@ -577,6 +585,239 @@
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/quality": {
+      "get": {
+        "tags": ["Internet Quality"],
+        "summary": "Current Internet Quality & Latency",
+        "description": "Returns current ping latency (mean, min, max, median in ms), packet loss percentage, overall WAN health status, and per-WAN breakdowns.",
+        "parameters": [
+          {
+            "name": "history",
+            "in": "query",
+            "description": "Set to true to include historical sample datapoints",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of history samples (default: 50, max: 200)",
+            "schema": { "type": "integer", "default": 50 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Internet quality metrics",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/events": {
+      "get": {
+        "tags": ["Events"],
+        "summary": "Network Events Timeline",
+        "description": "Returns timeline of recent box and network events (WAN disconnects, failovers, DHCP events).",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of events to return (default: 20, max: 100)",
+            "schema": { "type": "integer", "default": 20 }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Pagination offset",
+            "schema": { "type": "integer", "default": 0 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of network events",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/speedtest/run": {
+      "post": {
+        "tags": ["Speed Test"],
+        "summary": "Run Internet Speed Test",
+        "description": "Initiates an immediate on-demand speed test directly on the Firewalla box.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "wanUUID": { "type": "string", "description": "Optional target WAN UUID" },
+                  "serverId": { "type": "string", "description": "Optional speedtest server ID" },
+                  "noUpload": { "type": "boolean", "description": "Skip upload testing" },
+                  "noDownload": { "type": "boolean", "description": "Skip download testing" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Speed test successfully dispatched",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/devices/{id}/wake": {
+      "post": {
+        "tags": ["Devices"],
+        "summary": "Wake-on-LAN Host",
+        "description": "Sends a Wake-on-LAN magic packet from the Firewalla box to wake up the target host by MAC address, IP, or hostname.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Target MAC address (e.g. aa:bb:cc:dd:ee:ff) or LAN IP",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wake packet sent",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid MAC or unresolvable device"
+          }
+        }
+      }
+    },
+    "/v2/alarms/{id}/ignore": {
+      "post": {
+        "tags": ["Alarms"],
+        "summary": "Ignore / Archive Alarm",
+        "description": "Ignores or archives a specific security alarm by its alarm ID.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Target alarm identifier",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alarm ignored successfully",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/alarms/ignore-all": {
+      "post": {
+        "tags": ["Alarms"],
+        "summary": "Ignore / Archive All Alarms",
+        "description": "Ignores or archives all currently active security alarms on the Firewalla box.",
+        "responses": {
+          "200": {
+            "description": "All alarms ignored successfully",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rules/{id}/pause": {
+      "post": {
+        "tags": ["Rules"],
+        "summary": "Pause Policy Rule",
+        "description": "Temporarily or indefinitely pauses a firewall policy rule.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Target rule ID",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "durationMinutes": {
+                    "type": "integer",
+                    "description": "Optional duration in minutes (e.g. 30). If omitted, rule is paused indefinitely until resumed."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rule paused successfully",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/rules/{id}/resume": {
+      "post": {
+        "tags": ["Rules"],
+        "summary": "Resume Policy Rule",
+        "description": "Re-enables and resumes an existing paused policy rule.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Target rule ID",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rule resumed successfully",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object" }
               }
             }
           }

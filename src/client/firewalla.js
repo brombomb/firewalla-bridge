@@ -7,6 +7,8 @@ import {
   AlarmService,
   NetworkService,
   InitService,
+  FWCmdMessage,
+  FWGetMessage,
 } from 'node-firewalla';
 import { cache, CACHE_TTL_MS } from './cache.js';
 import { createFWGroup } from '../utils/pairing.js';
@@ -29,6 +31,44 @@ let refreshPromise = null;
 
 export function getFwGroup() {
   return fwGroup;
+}
+
+export function getHostService() {
+  return hostService;
+}
+
+export function getAlarmService() {
+  return alarmService;
+}
+
+export function getNetworkService() {
+  return networkService;
+}
+
+export function getInitService() {
+  return initService;
+}
+
+export async function sendCommandToBox(item, value = {}, target = '0.0.0.0') {
+  if (!fwGroup) {
+    const ok = await initFirewalla();
+    if (!ok || !fwGroup) {
+      throw new Error('Firewalla box not connected or offline');
+    }
+  }
+  const msg = new FWCmdMessage(item, value, target);
+  return FWGroupApi.sendMessageToBox(fwGroup, msg);
+}
+
+export async function sendGetToBox(item, value = {}, target = '0.0.0.0') {
+  if (!fwGroup) {
+    const ok = await initFirewalla();
+    if (!ok || !fwGroup) {
+      throw new Error('Firewalla box not connected or offline');
+    }
+  }
+  const msg = new FWGetMessage(item, value, target);
+  return FWGroupApi.sendMessageToBox(fwGroup, msg);
 }
 
 export function getBoxDisplayName() {

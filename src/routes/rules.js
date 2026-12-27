@@ -3,6 +3,7 @@ import { refreshCache, sendCommandToBox, getFwGroup, initFirewalla } from '../cl
 import { getInitData } from '../client/cache.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { mutationGuard } from '../middleware/actions.js';
+import { ruleStatus, pauseCommand, resumeCommand } from '../utils/rules.js';
 
 const router = Router();
 
@@ -30,7 +31,7 @@ router.get('/v2/rules', asyncHandler(async (req, res) => {
     const target = r.target || r.target_name || r.target_ip || r['if.target'] || '';
     const name = r.target_name || target || `Rule #${id}`;
     const action = r.action || 'block';
-    const status = r.paused ? 'paused' : 'active';
+    const status = ruleStatus(r);
     const type = r.type || r['if.type'] || 'traffic';
     const category = r.category || r.reason || 'custom';
     let ts = parseFloat(r.timestamp || r.activatedTime || (Date.now() / 1000));
@@ -110,14 +111,7 @@ router.post('/v2/rules/:id/pause', mutationGuard, asyncHandler(async (req, res) 
     idleTs = Math.floor(Date.now() / 1000) + (safeDuration * 60);
   }
 
-  const value = {
-    id: ruleId,
-    disabled: 1, // 1 = disabled (paused)
-    updatedTime: Math.floor(Date.now() / 1000),
-    idleTs: idleTs || '',
-  };
-
-  await sendCommandToBox('policy:update', value);
+  await sendCommandToBox(...pauseCommand(ruleId, idleTs));
 
   res.json({
     success: true,
@@ -143,14 +137,7 @@ router.post('/v2/rules/:id/resume', mutationGuard, asyncHandler(async (req, res)
     }
   }
 
-  const value = {
-    id: ruleId,
-    disabled: 0, // 0 = enabled (active)
-    updatedTime: Math.floor(Date.now() / 1000),
-    idleTs: '',
-  };
-
-  await sendCommandToBox('policy:update', value);
+  await sendCommandToBox(...resumeCommand(ruleId));
 
   res.json({
     success: true,
